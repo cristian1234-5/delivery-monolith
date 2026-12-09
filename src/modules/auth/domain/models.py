@@ -65,3 +65,4 @@ class Direccion:
             raise DatosInvalidosException("La latitud debe estar entre -90 y 90.")
         if self.longitud is not None and not -180 <= float(self.longitud) <= 180:
             raise DatosInvalidosException("La longitud debe estar entre -180 y 180.")
+# CAMBIOS EN EL MODELS.PY
