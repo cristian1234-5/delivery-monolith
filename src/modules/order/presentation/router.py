@@ -39,7 +39,18 @@ def order_health():
     return {"module": "order", "status": "ok"}
 
 
-@router.post("/", response_model=PedidoResponse, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/",
+    response_model=PedidoResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Crear pedido (calcula subtotal y total)",
+    responses={
+        400: {"description": "Restaurante cerrado, plato no disponible o de otro restaurante"},
+        403: {"description": "Solo los clientes pueden crear pedidos"},
+        404: {"description": "El restaurante o algún plato no existe"},
+        422: {"description": "Pedido vacío o cantidad menor o igual a 0"},
+    },
+)
 def crear_pedido(
     data: PedidoCreate,
     db: Session = Depends(get_db),
