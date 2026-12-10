@@ -1,9 +1,25 @@
 # modulo order
-''' Contrato abstracto (ABC) del repositorio de pedidos. '''
+''' Contratos abstractos (ABC) del módulo order:
+- IOrderRepository: persistencia del agregado Pedido.
+- ICatalogoRestaurantes: puerto de consulta hacia el módulo restaurant.
+'''
 from abc import ABC, abstractmethod
+from datetime import time
 from typing import Optional, List
 
-from src.modules.order.domain.models import Pedido
+from src.modules.order.domain.models import Pedido, RestauranteInfo, PlatoInfo
+
+
+class ICatalogoRestaurantes(ABC):
+    """Lo que order necesita del catálogo, sin conocer cómo lo guarda restaurant."""
+
+    @abstractmethod
+    def obtener_restaurante(self, restaurant_id: int, hora: time) -> Optional[RestauranteInfo]:
+        pass
+
+    @abstractmethod
+    def obtener_plato(self, producto_id: int) -> Optional[PlatoInfo]:
+        pass
 
 
 class IOrderRepository(ABC):

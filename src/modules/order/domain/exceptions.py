@@ -30,7 +30,15 @@ class RestauranteNoDisponibleException(DomainException):
     pass
 
 
+class RestauranteNoEncontradoException(EntidadNoEncontradaException):
+    pass
+
+
 class ProductoNoValidoException(DomainException):
+    pass
+
+
+class ProductoNoEncontradoException(EntidadNoEncontradaException):
     pass
 
 
