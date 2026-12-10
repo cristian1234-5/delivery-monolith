@@ -9,7 +9,7 @@ import pytest
 
 from src.modules.auth.domain.models import Usuario, Direccion
 from src.modules.auth.domain.exceptions import DatosInvalidosException
-from src.modules.restaurant.domain.models import Restaurante, Producto
+from src.modules.restaurant.domain.models import Restaurante, Producto, Plato
 from src.modules.restaurant.domain.exceptions import DomainException as RestaurantError
 from src.modules.order.domain.models import Pedido, DetallePedido
 from src.modules.order.domain.exceptions import (
@@ -162,3 +162,14 @@ def test_ubicacion_valida():
         UbicacionTracking(repartidor_id=1, latitud=95, longitud=0)
     with pytest.raises(UbicacionInvalidaException):
         UbicacionTracking(repartidor_id=1, latitud=0, longitud=-181)
+
+
+def test_plato_precio_positivo_y_disponibilidad():
+    with pytest.raises(RestaurantError):
+        Plato(nombre="Agua", precio=0, categoria="Bebidas", restaurant_id=1)
+    plato = Plato(nombre="Pique", precio="45.50", categoria="Platos", restaurant_id=1)
+    assert plato.precio == Decimal("45.50") and plato.puede_venderse()
+    plato.marcar_no_disponible()
+    assert not plato.puede_venderse()
+    with pytest.raises(RestaurantError):
+        plato.cambiar_precio(-3)

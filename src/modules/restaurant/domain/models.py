@@ -1,7 +1,8 @@
 # modulo restaurant
 ''' Entidades puras de dominio
 ========================================
-Restaurante y Producto con sus reglas de negocio, sin depender de SQLAlchemy.
+Restaurante y Producto (el "plato" del menú) con sus reglas de negocio,
+sin depender de SQLAlchemy.
 '''
 from dataclasses import dataclass
 from datetime import time
@@ -77,12 +78,22 @@ class Producto:
             raise DatosProductoInvalidosException("El nombre del producto es obligatorio.")
         if not self.categoria or not self.categoria.strip():
             raise DatosProductoInvalidosException("La categoría del producto es obligatoria.")
-        if self.precio < 0:
-            raise DatosProductoInvalidosException("El precio no puede ser negativo.")
+        if self.precio <= 0:
+            raise DatosProductoInvalidosException("El precio del plato debe ser mayor a 0.")
 
     def cambiar_precio(self, nuevo_precio: Decimal):
         self.precio = Decimal(str(nuevo_precio))
         self.validar()
 
+    def marcar_disponible(self):
+        self.disponible = True
+
+    def marcar_no_disponible(self):
+        self.disponible = False
+
     def puede_venderse(self) -> bool:
         return self.disponible
+
+
+# En el lenguaje del negocio (HU-REST-01) un producto del menú es un "plato".
+Plato = Producto
