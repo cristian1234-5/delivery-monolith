@@ -7,6 +7,7 @@ from src.modules.restaurant.presentation.schemas import (
     RestauranteEstadoUpdate,
     RestauranteResponse,
     ProductoCreate,
+    ProductoDisponibilidadUpdate,
     ProductoResponse,
 )
 
@@ -15,5 +16,6 @@ __all__ = [
     "RestauranteEstadoUpdate",
     "RestauranteResponse",
     "ProductoCreate",
+    "ProductoDisponibilidadUpdate",
     "ProductoResponse",
 ]

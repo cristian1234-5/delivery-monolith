@@ -79,6 +79,14 @@ class RestaurantService:
         self.db.commit()
         return producto
 
+    def cambiar_disponibilidad_producto(self, producto_id: int, disponible: bool) -> Producto:
+        """Publica (disponible) o retira (no disponible) un plato del menú sin borrarlo."""
+        producto = self.obtener_producto(producto_id)
+        producto.marcar_disponible() if disponible else producto.marcar_no_disponible()
+        producto = self.repository.guardar_producto(producto)
+        self.db.commit()
+        return producto
+
     def eliminar_producto(self, producto_id: int) -> None:
         self.obtener_producto(producto_id)
         # Si el producto ya está en pedidos, la BD lo impide y main.py responde 409.

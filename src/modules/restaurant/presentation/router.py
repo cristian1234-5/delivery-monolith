@@ -14,6 +14,7 @@ from src.modules.restaurant.presentation.schemas import (
     RestauranteEstadoUpdate,
     RestauranteResponse,
     ProductoCreate,
+    ProductoDisponibilidadUpdate,
     ProductoResponse,
 )
 from src.modules.restaurant.application.services import RestaurantService
@@ -144,6 +145,19 @@ def actualizar_producto(
 ):
     try:
         return RestaurantService(db).actualizar_producto(producto_id, data)
+    except DomainException as e:
+        raise _a_http(e)
+
+
+@router.patch("/productos/{producto_id}/disponibilidad", response_model=ProductoResponse)
+def cambiar_disponibilidad_producto(
+    producto_id: int,
+    data: ProductoDisponibilidadUpdate,
+    db: Session = Depends(get_db),
+    _: UsuarioActual = Depends(solo_admin),
+):
+    try:
+        return RestaurantService(db).cambiar_disponibilidad_producto(producto_id, data.disponible)
     except DomainException as e:
         raise _a_http(e)
 
