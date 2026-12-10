@@ -91,7 +91,7 @@ CREATE TABLE IF NOT EXISTS producto (
     producto_id SERIAL PRIMARY KEY,
     nombre VARCHAR(128) NOT NULL,
     descripcion TEXT,
-    precio NUMERIC(10, 2) NOT NULL CHECK (precio >= 0),
+    precio NUMERIC(10, 2) NOT NULL CHECK (precio > 0),
     disponible BOOLEAN DEFAULT TRUE,
     categoria VARCHAR(64) NOT NULL,
     restaurant_id INT NOT NULL,

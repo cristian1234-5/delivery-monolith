@@ -5,13 +5,14 @@
 Modelos ORM de las tablas restaurante y producto.
 '''
 
-from sqlalchemy import Column, Integer, String, Numeric, Boolean, Time, Text, ForeignKey
+from sqlalchemy import CheckConstraint, Column, Integer, String, Numeric, Boolean, Time, Text, ForeignKey
 from sqlalchemy.orm import relationship
 from src.core.database import Base
 
 
 class RestauranteModel(Base):
     __tablename__ = "restaurante"
+    __table_args__ = (CheckConstraint("estado IN ('Abierto', 'Cerrado')", name="ck_restaurante_estado"),)
 
     restaurant_id = Column(Integer, primary_key=True, index=True)
     nombre = Column(String(128), nullable=False)
@@ -31,6 +32,7 @@ class RestauranteModel(Base):
 
 class ProductoModel(Base):
     __tablename__ = "producto"
+    __table_args__ = (CheckConstraint("precio > 0", name="ck_producto_precio_positivo"),)
 
     producto_id = Column(Integer, primary_key=True, index=True)
     nombre = Column(String(128), nullable=False)
