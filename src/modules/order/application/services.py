@@ -15,14 +15,16 @@ from src.modules.order.infraestructure.external_adapters import (
     RepartidorAdapter,
     PagoAdapter,
 )
-from src.modules.order.domain.models import Pedido, DetallePedido
+from src.modules.order.domain.models import Pedido
+from src.modules.order.domain.repositories import ICatalogoRestaurantes
 from src.modules.order.domain.exceptions import (
     AccesoDenegadoException,
     PedidoNoEncontradoException,
     UsuarioNoValidoException,
     DireccionNoValidaException,
-    RestauranteNoDisponibleException,
-    ProductoNoValidoException,
+    RestauranteNoEncontradoException,
+    ProductoNoEncontradoException,
+    PedidoInvalidoException,
     RepartidorNoDisponibleException,
 )
 from src.modules.order.presentation.schemas import PedidoCreate
@@ -37,7 +39,7 @@ class OrderService:
         self.db = db
         self.repository = OrderRepositorySqlAlchemy(db)
         self.usuarios = UsuarioAdapter(db)
-        self.catalogo = CatalogoAdapter(db)
+        self.catalogo: ICatalogoRestaurantes = CatalogoAdapter(db)
         self.repartidores = RepartidorAdapter(db)
         self.pagos = PagoAdapter(db)
 
@@ -69,45 +71,25 @@ class OrderService:
         if not self.usuarios.direccion_pertenece(data.direccion_id, usuario_id):
             raise DireccionNoValidaException(f"La dirección {data.direccion_id} no le pertenece.")
 
-        # 3. El restaurante debe existir, estar abierto y en horario (módulo restaurant)
-        restaurante = self.catalogo.obtener_restaurante(data.restaurant_id)
+        # 3. Pedido vacío -> se rechaza antes de consultar nada más
+        if not data.items:
+            raise PedidoInvalidoException("El pedido debe tener al menos un producto.")
+
+        # 4. El restaurante debe existir (404) y estar abierto y en horario (400)
+        restaurante = self.catalogo.obtener_restaurante(data.restaurant_id, ahora_local().time())
         if not restaurante:
-            raise RestauranteNoDisponibleException(f"No existe el restaurante con id {data.restaurant_id}.")
-        if not restaurante.esta_abierto():
-            raise RestauranteNoDisponibleException(f"El restaurante '{restaurante.nombre}' está cerrado.")
-        if not restaurante.esta_en_horario(ahora_local().time()):
-            raise RestauranteNoDisponibleException(
-                f"El restaurante '{restaurante.nombre}' atiende de "
-                f"{restaurante.horario_apertura:%H:%M} a {restaurante.horario_cierre:%H:%M}."
-            )
+            raise RestauranteNoEncontradoException(f"No existe el restaurante con id {data.restaurant_id}.")
+        pedido = Pedido.crear(usuario_id, restaurante, data.direccion_id, data.notas_cliente)
 
-        # 4. Cada producto debe pertenecer al restaurante y estar disponible.
+        # 5. Cada plato debe existir (404), ser de ese restaurante y estar disponible (400).
         #    El precio SIEMPRE se toma del catálogo, nunca del cliente.
-        detalles = []
         for item in data.items:
-            producto = self.catalogo.obtener_producto(item.producto_id)
-            if not producto or producto.restaurant_id != data.restaurant_id:
-                raise ProductoNoValidoException(
-                    f"El producto {item.producto_id} no pertenece al restaurante {data.restaurant_id}."
-                )
-            if not producto.puede_venderse():
-                raise ProductoNoValidoException(f"El producto '{producto.nombre}' no está disponible.")
-            detalles.append(
-                DetallePedido(
-                    producto_id=producto.producto_id,
-                    cantidad=item.cantidad,
-                    precio_unitario=producto.precio,
-                )
-            )
+            plato = self.catalogo.obtener_plato(item.producto_id)
+            if not plato:
+                raise ProductoNoEncontradoException(f"No existe el producto con id {item.producto_id}.")
+            pedido.agregar_item(plato, item.cantidad)
 
-        # 5. Crear la entidad de dominio, calcular el total y guardar
-        pedido = Pedido(
-            usuario_id=usuario_id,
-            restaurant_id=data.restaurant_id,
-            direccion_id=data.direccion_id,
-            detalles=detalles,
-            notas_cliente=data.notas_cliente,
-        )
+        # 6. Reglas finales del agregado (calcula subtotal y total) y guardar
         pedido.validar_nuevo()
         pedido = self.repository.guardar(pedido)
         self.db.commit()

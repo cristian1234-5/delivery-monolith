@@ -10,7 +10,13 @@ Todos los adaptadores comparten la misma sesión, así que sus cambios entran
 en la misma transacción que el pedido.
 '''
 import uuid
+from datetime import time
+from typing import Optional
+
 from sqlalchemy.orm import Session
+
+from src.modules.order.domain.models import RestauranteInfo, PlatoInfo
+from src.modules.order.domain.repositories import ICatalogoRestaurantes
 
 from src.modules.auth.infrastructure.repository_impl import AuthRepositorySqlAlchemy
 from src.modules.restaurant.infraestructure.repository_impl import RestaurantRepositorySqlAlchemy
@@ -33,17 +39,42 @@ class UsuarioAdapter:
         return direccion is not None and direccion.usuario_id == usuario_id
 
 
-class CatalogoAdapter:
-    """Consulta el módulo restaurant (restaurantes y productos)."""
+class CatalogoAdapter(ICatalogoRestaurantes):
+    """Adaptador de consulta hacia restaurant (Anti-Corruption Layer).
+
+    Usa el repositorio público de restaurant (no sus tablas) y traduce sus
+    entidades a RestauranteInfo/PlatoInfo, que son del dominio de order.
+    """
 
     def __init__(self, db: Session):
         self._repo = RestaurantRepositorySqlAlchemy(db)
 
-    def obtener_restaurante(self, restaurant_id: int):
-        return self._repo.obtener_por_id(restaurant_id)
+    def obtener_restaurante(self, restaurant_id: int, hora: time) -> Optional[RestauranteInfo]:
+        r = self._repo.obtener_por_id(restaurant_id)
+        if not r:
+            return None
+        horario = None
+        if r.horario_apertura and r.horario_cierre:
+            horario = f"{r.horario_apertura:%H:%M} a {r.horario_cierre:%H:%M}"
+        return RestauranteInfo(
+            restaurant_id=r.restaurant_id,
+            nombre=r.nombre,
+            abierto=r.esta_abierto(),
+            en_horario=r.esta_en_horario(hora),
+            horario=horario,
+        )
 
-    def obtener_producto(self, producto_id: int):
-        return self._repo.obtener_producto(producto_id)
+    def obtener_plato(self, producto_id: int) -> Optional[PlatoInfo]:
+        p = self._repo.obtener_producto(producto_id)
+        if not p:
+            return None
+        return PlatoInfo(
+            producto_id=p.producto_id,
+            restaurant_id=p.restaurant_id,
+            nombre=p.nombre,
+            precio=p.precio,
+            disponible=p.puede_venderse(),
+        )
 
 
 class RepartidorAdapter:

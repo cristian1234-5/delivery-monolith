@@ -73,7 +73,7 @@ def test_validaciones_al_crear(client, api):
     assert pedir([{"producto_id": p_agotado, "cantidad": 1}]).status_code == 400
     assert pedir([{"producto_id": p1, "cantidad": 1}], direccion_id=otro["direccion_id"]).status_code == 400
     assert pedir([{"producto_id": p1, "cantidad": 1}], headers=api.admin).status_code == 403  # solo clientes
-    assert pedir([{"producto_id": p1, "cantidad": 1}], restaurant_id=999999).status_code == 400
+    assert pedir([{"producto_id": p1, "cantidad": 1}], restaurant_id=999999).status_code == 404  # no existe
 
     client.patch(f"{A}/restaurants/{rid}/estado", json={"estado": "Cerrado"}, headers=api.admin)
     assert pedir([{"producto_id": p1, "cantidad": 1}]).status_code == 400
@@ -128,3 +128,68 @@ def test_cancelar_libera_al_repartidor(client, api):
     assert r.status_code == 200 and r.json()["estado"] == "Cancelado"
     perfil = client.get(f"{A}/tracking/repartidores/me", headers=repartidor["headers"]).json()
     assert perfil["disponible"] is True
+
+
+# ==================== HU-ORD-01 ====================
+
+def test_hu_ord_01_rechaza_vacios_y_cantidades_invalidas(client, api):
+    rid = api.crear_restaurante()
+    p = api.crear_producto(rid, 10)
+    cliente = api.crear_cliente()
+    url = f"{A}/orders/"
+    base = {"restaurant_id": rid, "direccion_id": cliente["direccion_id"]}
+    assert client.post(url, json={**base, "items": []}, headers=cliente["headers"]).status_code == 422
+    for cantidad in (0, -2):
+        r = client.post(url, json={**base, "items": [{"producto_id": p, "cantidad": cantidad}]},
+                        headers=cliente["headers"])
+        assert r.status_code == 422, cantidad
+
+
+def test_hu_ord_01_plato_inexistente_404_y_total_calculado(client, api):
+    rid = api.crear_restaurante()
+    p1, p2 = api.crear_producto(rid, 12.5), api.crear_producto(rid, 7)
+    cliente = api.crear_cliente()
+    body = {"restaurant_id": rid, "direccion_id": cliente["direccion_id"]}
+
+    r = client.post(f"{A}/orders/", json={**body, "items": [{"producto_id": 999999, "cantidad": 1}]},
+                    headers=cliente["headers"])
+    assert r.status_code == 404
+
+    pedido = api.crear_pedido(cliente, rid, [{"producto_id": p1, "cantidad": 3}, {"producto_id": p2, "cantidad": 2}])
+    assert pedido["estado"] == "Pendiente"
+    assert [d["subtotal"] for d in pedido["detalles"]] == [37.5, 14.0]
+    assert pedido["subtotal"] == 51.5 and pedido["sum_total"] == 51.5
+
+
+def test_hu_ord_01_dominio_agregado_pedido():
+    """Reglas del agregado sin base de datos ni FastAPI."""
+    from decimal import Decimal
+    import pytest
+    from src.modules.order.domain.models import Pedido, PlatoInfo, RestauranteInfo
+    from src.modules.order.domain.exceptions import (
+        PedidoInvalidoException, ProductoNoValidoException, RestauranteNoDisponibleException,
+    )
+
+    abierto = RestauranteInfo(restaurant_id=1, nombre="R", abierto=True, en_horario=True)
+    with pytest.raises(RestauranteNoDisponibleException):
+        Pedido.crear(1, RestauranteInfo(restaurant_id=1, nombre="R", abierto=False, en_horario=True), 1)
+    with pytest.raises(RestauranteNoDisponibleException):
+        Pedido.crear(1, RestauranteInfo(1, "R", True, False, "10:00 a 22:00"), 1)
+
+    pedido = Pedido.crear(usuario_id=1, restaurante=abierto, direccion_id=1)
+    assert pedido.estado == "Pendiente"
+    with pytest.raises(PedidoInvalidoException):
+        pedido.validar_nuevo()  # vacío
+
+    plato = PlatoInfo(producto_id=1, restaurant_id=1, nombre="Silpancho", precio=Decimal("30.00"), disponible=True)
+    with pytest.raises(PedidoInvalidoException):
+        pedido.agregar_item(plato, 0)
+    with pytest.raises(ProductoNoValidoException):
+        pedido.agregar_item(PlatoInfo(2, 99, "Ajeno", Decimal("5"), True), 1)
+    with pytest.raises(ProductoNoValidoException):
+        pedido.agregar_item(PlatoInfo(3, 1, "Agotado", Decimal("5"), False), 1)
+
+    pedido.agregar_item(plato, 2)
+    pedido.agregar_item(PlatoInfo(4, 1, "Refresco", Decimal("8.50"), True), 1)
+    pedido.validar_nuevo()
+    assert pedido.subtotal == Decimal("68.50") and pedido.sum_total == Decimal("68.50")
