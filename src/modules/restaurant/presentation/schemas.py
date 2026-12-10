@@ -35,9 +35,13 @@ class RestauranteResponse(BaseModel):
 class ProductoCreate(BaseModel):
     nombre: str = Field(min_length=1, max_length=128)
     descripcion: Optional[str] = None
-    precio: float = Field(ge=0)
+    precio: float = Field(gt=0, description="Precio del plato; debe ser mayor a 0")
     disponible: bool = True
     categoria: str = Field(min_length=1, max_length=64)
+
+
+class ProductoDisponibilidadUpdate(BaseModel):
+    disponible: bool
 
 
 class ProductoResponse(BaseModel):
